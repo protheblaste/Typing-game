@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Word Swim Ultra</title>
+    <style>
+        :root { --water: #0077be; --glow: #00fbff; }
+        body {
+            margin: 0; padding: 0; overflow: hidden;
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(180deg, #1cb5e0 0%, #000046 100%);
+            color: white; display: flex; flex-direction: column; align-items: center; height: 100vh;
+        }
+        #ui {
+            z-index: 10; background: rgba(0, 0, 0, 0.5); padding: 15px;
+            border-bottom-left-radius: 20px; border-bottom-right-radius: 20px; text-align: center;
+        }
+        #game-box {
+            position: relative; width: 95vw; height: 65vh; margin-top: 20px;
+            border: 3px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.05);
+            border-radius: 10px; overflow: hidden;
+        }
+        .word {
+            position: absolute; font-size: 26px; font-weight: 800;
+            text-transform: uppercase; color: white;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8), 0 0 10px var(--glow);
+            white-space: nowrap; will-change: left;
+        }
+        input {
+            padding: 12px; font-size: 20px; width: 300px; border-radius: 25px;
+            border: 2px solid var(--glow); outline: none; margin-top: 10px;
+            text-align: center; background: rgba(255,255,255,0.9);
+        }
+        .btn {
+            padding: 8px 15px; cursor: pointer; border: none;
+            border-radius: 5px; font-weight: bold; margin: 5px; background: var(--glow);
+        }
+        #game-over {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.9); padding: 40px; border-radius: 20px;
+            display: none; text-align: center; z-index: 100; border: 2px solid red;
+        }
+    </style>
+</head>
+<body>
+
+<div id="ui">
+    <h2>🌊 WORD SWIM</h2>
+    <div>SCORE: <span id="score">0</span> | MISSED: <span id="missed">0</span>/5 | LVL: <span id="lvl">1</span></div>
+    <button class="btn" onclick="init(1)">LVL 1</button>
+    <button class="btn" onclick="init(2)">LVL 2</button>
+    <button class="btn" onclick="init(3)">LVL 3</button>
+    <br>
+    <input type="text" id="input" placeholder="Type and press Enter..." disabled>
+</div>
+
+<div id="game-box">
+    <div id="game-over">
+        <h1 style="color:red">GAME OVER</h1>
+        <button class="btn" onclick="location.reload()">RETRY</button>
+    </div>
+</div>
+
+<script>
+    const box = document.getElementById('game-box');
+    const input = document.getElementById('input');
+    const words = ["SHARK", "WHALE", "TURTLE", "DOLPHIN", "OCTOPUS", "CORAL", "ANEMONE", "SUBMARINE", "KRAKEN", "TRIDENT", "Jellyfish", "STINGRAY", "SCUBA", "TREASURE", "ABYSS", "PLANKTON", "MERMAID", "ANCHOR", "COAST", "REEF"];
+    
+    let activeWords = [];
+    let score = 0, missed = 0, speed = 2, spawnTime = 2000;
+    let gameLoop, spawnLoop;
+    let lanes = [0, 1, 2, 3, 4, 5]; // 6 horizontal lanes
+
+    function init(level) {
+        // Reset everything
+        clearInterval(gameLoop); clearInterval(spawnLoop);
+        activeWords.forEach(w => w.el.remove());
+        activeWords = [];
+        score = 0; missed = 0;
+        document.getElementById('score').innerText = '0';
+        document.getElementById('missed').innerText = '0';
+        document.getElementById('lvl').innerText = level;
+        document.getElementById('game-over').style.display = 'none';
+        
+        input.disabled = false;
+        input.value = '';
+        input.focus();
+
+        // Speed settings
+        speed = level === 1 ? 1.5 : level === 2 ? 3 : 4.5;
+        spawnTime = level === 1 ? 2000 : level === 2 ? 1500 : 1000;
+
+        gameLoop = setInterval(update, 20);
+        spawnLoop = setInterval(spawn, spawnTime);
+    }
+
+    function spawn() {
+        // 1. Pick a random word that isn't already on screen
+        const availableWords = words.filter(w => !activeWords.some(aw => aw.text === w.toLowerCase()));
+        if (availableWords.length === 0) return;
+        const wordStr = availableWords[Math.floor(Math.random() * availableWords.length)];
+
+        // 2. Pick a lane that is "clear" (no word in the first 200px of the lane)
+        const occupiedLanes = activeWords.filter(w => w.x < 250).map(w => w.lane);
+        const freeLanes = lanes.filter(l => !occupiedLanes.includes(l));
+        
+        if (freeLanes.length === 0) return; // Wait for space
+        const lane = freeLanes[Math.floor(Math.random() * freeLanes.length)];
+
+        const el = document.createElement('div');
+        el.className = 'word';
+        el.innerText = wordStr;
+        box.appendChild(el);
+
+        const laneHeight = box.offsetHeight / lanes.length;
+        const y = (lane * laneHeight) + 10;
+
+        activeWords.push({
+            el: el,
+            text: wordStr.toLowerCase(),
+            x: -150,
+            y: y,
+            lane: lane
+        });
+    }
+
+    function update() {
+        for (let i = activeWords.length - 1; i >= 0; i--) {
+            let w = activeWords[i];
+            w.x += speed;
+            w.el.style.left = w.x + 'px';
+            w.el.style.top = w.y + 'px';
+
+            if (w.x > box.offsetWidth) {
+                missed++;
+                document.getElementById('missed').innerText = missed;
+                w.el.remove();
+                activeWords.splice(i, 1);
+                if (missed >= 5) end();
+            }
+        }
+    }
+
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            const val = input.value.trim().toLowerCase();
+            const index = activeWords.findIndex(w => w.text === val);
+            if (index !== -1) {
+                score += 10;
+                document.getElementById('score').innerText = score;
+                activeWords[index].el.style.color = "yellow";
+                setTimeout(() => {
+                    activeWords[index].el.remove();
+                    activeWords.splice(index, 1);
+                }, 50);
+            }
+            input.value = '';
+        }
+    });
+
+    function end() {
+        clearInterval(gameLoop); clearInterval(spawnLoop);
+        input.disabled = true;
+        document.getElementById('game-over').style.display = 'block';
+    }
+</script>
+</body>
+</html>
